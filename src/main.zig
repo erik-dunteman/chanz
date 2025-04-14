@@ -213,7 +213,7 @@ test "unbufferedChan" {
     // let thread wait a bit before sending value
     std.time.sleep(1_000_000_000);
 
-    var val: u8 = 10;
+    const val: u8 = 10;
     std.debug.print("{d} Main Sending {d}\n", .{ std.time.milliTimestamp(), val });
     try chan.send(val);
 }
@@ -321,7 +321,7 @@ test "chan of chan" {
             var c = try cOC.recv();
             std.debug.print("{d} Thread Received chan of chan: {any}\n", .{ std.time.milliTimestamp(), cOC });
             std.debug.print("{d} Thread pulling from chan buffer\n", .{std.time.milliTimestamp()});
-            var val = try c.recv(); // should have value on buffer
+            const val = try c.recv(); // should have value on buffer
             std.debug.print("{d} Thread received from chan: {d}\n", .{ std.time.milliTimestamp(), val });
         }
     };
@@ -330,7 +330,7 @@ test "chan of chan" {
     defer t.join();
 
     std.time.sleep(1_000_000_000);
-    var val: u8 = 10;
+    const val: u8 = 10;
     var chan = T.init(std.testing.allocator);
     defer chan.deinit();
     std.debug.print("{d} Main sending u8 to chan {d}\n", .{ std.time.milliTimestamp(), val });
