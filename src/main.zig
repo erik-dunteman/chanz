@@ -27,10 +27,14 @@ fn BufferedChan(comptime T: type, comptime bufSize: u8) type {
             mut: std.Thread.Mutex = std.Thread.Mutex{},
             cond: std.Thread.Condition = std.Thread.Condition{},
             data: ?T = null,
+            done: bool = false,
 
             fn putDataAndSignal(self: *@This(), data: T) void {
-                defer self.cond.signal();
+                self.mut.lock();
+                defer self.mut.unlock();
                 self.data = data;
+                self.done = true;
+                self.cond.signal();
             }
         };
 
@@ -39,10 +43,15 @@ fn BufferedChan(comptime T: type, comptime bufSize: u8) type {
             mut: std.Thread.Mutex = std.Thread.Mutex{},
             cond: std.Thread.Condition = std.Thread.Condition{},
             data: T,
+            done: bool = false,
 
             fn getDataAndSignal(self: *@This()) T {
-                defer self.cond.signal();
-                return self.data;
+                self.mut.lock();
+                defer self.mut.unlock();
+                const data = self.data;
+                self.done = true;
+                self.cond.signal();
+                return data;
             }
         };
 
@@ -60,6 +69,8 @@ fn BufferedChan(comptime T: type, comptime bufSize: u8) type {
         }
 
         fn close(self: *Self) void {
+            self.mut.lock();
+            defer self.mut.unlock();
             self.closed = true;
         }
 
@@ -89,10 +100,9 @@ fn BufferedChan(comptime T: type, comptime bufSize: u8) type {
         }
 
         fn send(self: *Self, data: T) ChanError!void {
-            if (self.closed) return ChanError.Closed;
-
             self.mut.lock();
             errdefer self.mut.unlock();
+            if (self.closed) return ChanError.Closed;
 
             // case: receiver already waiting
             // pull receiver (if any) and give it data. Signal receiver that it's done waiting.
@@ -124,14 +134,16 @@ fn BufferedChan(comptime T: type, comptime bufSize: u8) type {
             self.mut.unlock(); // allow all other threads to proceed. This thread is done reading/writing
 
             // now just wait for receiver to signal sender
-            sender.cond.wait(&sender.mut);
+            while (!sender.done) {
+                sender.cond.wait(&sender.mut);
+            }
             return;
         }
 
         fn recv(self: *Self) ChanError!T {
-            if (self.closed) return ChanError.Closed;
             self.mut.lock();
             errdefer self.mut.unlock();
+            if (self.closed) return ChanError.Closed;
 
             // case: value in buffer
             const l = self.len();
@@ -177,7 +189,9 @@ fn BufferedChan(comptime T: type, comptime bufSize: u8) type {
             self.mut.unlock();
 
             // now wait for sender to signal receiver
-            receiver.cond.wait(&receiver.mut);
+            while (!receiver.done) {
+                receiver.cond.wait(&receiver.mut);
+            }
             // sender should have put data in .data
             if (receiver.data) |data| {
                 return data;
